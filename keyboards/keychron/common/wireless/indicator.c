@@ -82,6 +82,9 @@ backlight_state_t original_backlight_state;
 static bool       keychron_driver_allow_shutdown(void);
 static uint32_t   indicator_backlit_timeout = UINT32_MAX;
 static uint32_t   indicator_backlit_timer;
+#    if defined(LED_DRIVER_SHUTDOWN_PIN) && (defined(LED_MATRIX_DRIVER_SHUTDOWN_ENABLE) || defined(RGB_MATRIX_DRIVER_SHUTDOWN_ENABLE))
+static bool indicator_backlit_driver_shutdown;
+#    endif
 
 static void indicator_backlit_time_reset(void) {
     indicator_backlit_timer = timer_read32();
@@ -91,8 +94,13 @@ static void indicator_backlit_timeout_set(uint32_t timeout) {
     indicator_backlit_timeout = timeout;
 }
 
-static bool indicator_backlit_timeouted(void) {
-    return indicator_backlit_timeout != UINT32_MAX && timer_elapsed32(indicator_backlit_timer) >= indicator_backlit_timeout;
+bool indicator_backlit_timeouted(void) {
+    if (indicator_backlit_timeout == UINT32_MAX) return false;
+
+    uint32_t timeout_set_elapsed = timer_elapsed32(indicator_backlit_timer);
+    uint32_t input_elapsed       = last_input_activity_elapsed();
+    uint32_t idle_elapsed        = timeout_set_elapsed < input_elapsed ? timeout_set_elapsed : input_elapsed;
+    return idle_elapsed >= indicator_backlit_timeout;
 }
 
 #    ifdef BT_HOST_LED_MATRIX_LIST
@@ -124,6 +132,8 @@ static pin_t p24g_led_pin_list[P24G_HOST_DEVICES_COUNT] = P24G_HOST_LED_PIN_LIST
 #    define SET_LED_P24G(idx) led_matrix_set_value(idx, 255)
 #    define SET_LED_LOW_BAT(idx) led_matrix_set_value(idx, 255)
 #    define LED_DRIVER_IS_ENABLED led_matrix_is_enabled
+#    define LED_DRIVER_GET_MODE led_matrix_get_mode
+#    define LED_DRIVER_NONE LED_MATRIX_NONE
 #    define LED_DRIVER_EECONFIG_RELOAD() led_matrix_reload_from_eeprom()
 #    define LED_DRIVER_ALLOW_SHUTDOWN keychron_driver_allow_shutdown
 #    define LED_DRIVER_ENABLE_NOEEPROM led_matrix_enable_noeeprom
@@ -145,6 +155,8 @@ static pin_t p24g_led_pin_list[P24G_HOST_DEVICES_COUNT] = P24G_HOST_LED_PIN_LIST
 #    define SET_LED_P24G(idx) rgb_matrix_set_color(idx, 0, 255, 0)
 #    define SET_LED_LOW_BAT(idx) rgb_matrix_set_color(idx, 255, 0, 0)
 #    define LED_DRIVER_IS_ENABLED rgb_matrix_is_enabled
+#    define LED_DRIVER_GET_MODE rgb_matrix_get_mode
+#    define LED_DRIVER_NONE RGB_MATRIX_NONE
 #    define LED_DRIVER_EECONFIG_RELOAD() rgb_matrix_reload_from_eeprom()
 #    define LED_DRIVER_ALLOW_SHUTDOWN keychron_driver_allow_shutdown
 #    define LED_DRIVER_ENABLE_NOEEPROM rgb_matrix_enable_noeeprom
@@ -152,6 +164,18 @@ static pin_t p24g_led_pin_list[P24G_HOST_DEVICES_COUNT] = P24G_HOST_LED_PIN_LIST
 #    define LED_DRIVER_DISABLE_TIMEOUT_SET indicator_backlit_timeout_set
 #    define LED_DRIVER_DISABLE_TIME_RESET indicator_backlit_time_reset
 #    define LED_DRIVER_TIMEOUTED indicator_backlit_timeouted
+#endif
+
+#if defined(LED_MATRIX_ENABLE) || defined(RGB_MATRIX_ENABLE)
+bool indicator_backlit_idle(void) {
+    if (!LED_DRIVER_IS_ENABLED() || LED_DRIVER_GET_MODE() == LED_DRIVER_NONE) return true;
+
+#    if defined(LED_DRIVER_SHUTDOWN_PIN) && (defined(LED_MATRIX_DRIVER_SHUTDOWN_ENABLE) || defined(RGB_MATRIX_DRIVER_SHUTDOWN_ENABLE))
+    return indicator_backlit_timeouted() && LED_DRIVER_ALLOW_SHUTDOWN();
+#    else
+    return false;
+#    endif
+}
 #endif
 
 bool LED_INDICATORS_KB(void);
@@ -212,6 +236,22 @@ void indicator_reset_backlit_time(void) {
 void indicator_set_backlit_timeout(uint32_t time) {
     LED_DRIVER_DISABLE_TIMEOUT_SET(time);
     indicator_reset_backlit_time();
+}
+
+static void indicator_backlit_task(void) {
+#    if defined(LED_DRIVER_SHUTDOWN_PIN) && (defined(LED_MATRIX_DRIVER_SHUTDOWN_ENABLE) || defined(RGB_MATRIX_DRIVER_SHUTDOWN_ENABLE))
+    bool should_shutdown = LED_DRIVER_IS_ENABLED() && LED_DRIVER_GET_MODE() != LED_DRIVER_NONE && indicator_backlit_timeouted() && LED_DRIVER_ALLOW_SHUTDOWN();
+
+    if (should_shutdown && !indicator_backlit_driver_shutdown) {
+        SET_ALL_LED_OFF();
+        LED_DRIVER.flush();
+        gpio_write_pin_low(LED_DRIVER_SHUTDOWN_PIN);
+        indicator_backlit_driver_shutdown = true;
+    } else if (!should_shutdown && indicator_backlit_driver_shutdown) {
+        gpio_write_pin_high(LED_DRIVER_SHUTDOWN_PIN);
+        indicator_backlit_driver_shutdown = false;
+    }
+#    endif
 }
 
 bool indicator_is_enabled(void) {
@@ -603,6 +643,9 @@ void indicator_battery_low(void) {
 void indicator_task(void) {
 #if defined(BAT_LEVEL_LED_LIST)
     bat_level_animiation_task();
+#endif
+#if defined(LED_MATRIX_ENABLE) || defined(RGB_MATRIX_ENABLE)
+    indicator_backlit_task();
 #endif
     if (indicator_config.value && timer_elapsed32(indicator_timer_buffer) >= next_period) {
         indicator_timer_cb((void *)&type);

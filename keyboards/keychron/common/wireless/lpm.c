@@ -269,22 +269,7 @@ void lpm_task(void) {
 
     if ((get_transport() == TRANSPORT_BLUETOOTH || get_transport() == TRANSPORT_P2P4) && lpm_time_up && !indicator_is_running() && lpm_is_kb_idle()) {
 #if defined(LED_MATRIX_ENABLE) || defined(RGB_MATRIX_ENABLE)
-        if (
-#    ifdef LED_MATRIX_ENABLE
-            !led_matrix_is_enabled() ||
-            led_matrix_get_mode() == LED_MATRIX_NONE
-#        if LED_MATRIX_TIMEOUT > 0
-            || last_input_activity_elapsed() > (uint32_t)LED_MATRIX_TIMEOUT
-#        endif
-#    endif
-#    ifdef RGB_MATRIX_ENABLE
-                !rgb_matrix_is_enabled() ||
-            rgb_matrix_get_mode() == RGB_MATRIX_NONE
-#        if RGB_MATRIX_TIMEOUT > 0
-                || last_input_activity_elapsed() > (uint32_t)RGB_MATRIX_TIMEOUT
-#        endif
-#    endif
-        )
+        if (indicator_backlit_idle())
 #endif
         {
             if (!lpm_any_matrix_action()) {

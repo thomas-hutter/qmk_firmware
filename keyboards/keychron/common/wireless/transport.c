@@ -35,6 +35,7 @@ extern host_driver_t chibios_driver;
 extern host_driver_t   wireless_driver;
 extern keymap_config_t keymap_config;
 extern wt_func_t       wireless_transport;
+extern uint16_t        backlit_disable_time;
 
 static transport_t transport = TRANSPORT_NONE;
 
@@ -197,17 +198,13 @@ void transport_changed(transport_t new_transport) {
     reinit_led_drvier();
 #endif
 
-#if defined(RGB_MATRIX_ENABLE) && defined(RGB_MATRIX_TIMEOUT)
-#    if (RGB_MATRIX_TIMEOUT > 0)
-    indicator_set_backlit_timeout(RGB_MATRIX_TIMEOUT_INFINITE);
+#if defined(LED_MATRIX_ENABLE) || defined(RGB_MATRIX_ENABLE)
+    uint32_t backlit_timeout = UINT32_MAX;
+    if (new_transport != TRANSPORT_USB) {
+        backlit_timeout = wireless_get_state() == WT_CONNECTED ? backlit_disable_time * 1000 : DISCONNECTED_BACKLIGHT_DISABLE_TIMEOUT * 1000;
+    }
+    indicator_set_backlit_timeout(backlit_timeout);
     indicator_reset_backlit_time();
-#    endif
-#endif
-#if defined(LED_MATRIX_ENABLE) && defined(LED_MATRIX_TIMEOUT)
-#    if (LED_MATRIX_TIMEOUT > 0)
-    indicator_set_backlit_timeout(LED_MATRIX_TIMEOUT_INFINITE);
-    indicator_reset_backlit_time();
-#    endif
 #endif
 }
 

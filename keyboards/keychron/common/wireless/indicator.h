@@ -102,6 +102,8 @@ void indicator_init(void);
 void indicator_set(wt_state_t state, uint8_t host_index);
 void indicator_set_backlit_timeout(uint32_t time);
 void indicator_reset_backlit_time(void);
+bool indicator_backlit_timeouted(void);
+bool indicator_backlit_idle(void);
 bool indicator_hook_key(uint16_t keycode);
 void indicator_enable(void);
 void indicator_disable(void);
