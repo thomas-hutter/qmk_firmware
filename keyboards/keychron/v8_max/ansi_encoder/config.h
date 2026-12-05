@@ -75,7 +75,7 @@
 #define PERMISSIVE_HOLD
 #define CHORDAL_HOLD
 #define SPECULATIVE_HOLD
-#define FLOW_TAP_TERM 150
+#define FLOW_TAP_TERM 100
 
 // #define QUICK_TAP_TERM_PER_KEY
 
